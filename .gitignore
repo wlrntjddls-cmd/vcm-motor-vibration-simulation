@@ -1,0 +1,20 @@
+# MATLAB
+*.asv
+*.m~
+*.autosave
+slprj/
+*.slxc
+
+# Simulink cache
+*.slxc
+*.slxp
+
+# Results (generated)
+results/*.png
+results/*.fig
+results/*.mat
+!results/.gitkeep
+
+# OS
+.DS_Store
+Thumbs.db
