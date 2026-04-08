@@ -13,10 +13,11 @@ vcm-motor-vibration-simulation/
 │   ├── vcm_vibration_model.slx      # Vibration analysis Simulink model
 │   └── vcm_full_system.slx          # Combined motor + vibration model
 ├── scripts/
-│   ├── vcm_parameters.m             # Motor & mechanical parameters
+│   ├── vcm_parameters.m             # Motor, mechanical & PID parameters
 │   ├── run_vcm_simulation.m         # Run VCM motor simulation
 │   ├── run_vibration_analysis.m     # Run vibration analysis
 │   ├── run_full_system.m            # Run full system simulation
+│   ├── pid_tuning_analysis.m        # PID tuning comparison & analysis
 │   ├── build_vcm_motor_model.m      # Programmatically build VCM Simulink model
 │   ├── build_vibration_model.m      # Programmatically build vibration model
 │   └── build_full_system_model.m    # Programmatically build full system model
@@ -24,7 +25,8 @@ vcm-motor-vibration-simulation/
 │   └── .gitkeep
 ├── docs/
 │   ├── vcm_theory.md                # VCM motor theory & equations
-│   └── model_description.md         # Simulink model description
+│   ├── model_description.md         # Simulink model description
+│   └── pid_control.md               # PID controller design & tuning guide
 ├── LICENSE
 └── README.md
 ```
@@ -63,6 +65,32 @@ The vibration model includes:
 - **Multi-DOF** system with coupled modes
 - **Frequency response** analysis (Bode plots)
 - **External disturbance** injection (sinusoidal, random, impulse)
+
+## PID Position Control
+
+The project includes a complete PID control system for VCM position tracking:
+
+### Tuning Presets
+
+| Preset       | Kp   | Ki   | Kd  | Description                     |
+|--------------|------|------|-----|---------------------------------|
+| Conservative | 200  | 400  | 0.5 | Low overshoot, slower response  |
+| Moderate     | 500  | 1000 | 1.0 | Balanced (default)              |
+| Aggressive   | 1500 | 5000 | 2.0 | Fast tracking, more overshoot   |
+
+### Analysis Features
+- **Gain sensitivity sweep**: Kp, Ki, Kd independent sweeps with step response
+- **Ziegler-Nichols tuning**: Automatic ultimate gain detection
+- **MATLAB pidtune**: Auto-tuning at multiple bandwidth targets
+- **Disturbance rejection**: Open-loop vs closed-loop comparison
+- **Robustness analysis**: Gain/phase margin computation
+
+Run PID analysis:
+```matlab
+run('scripts/pid_tuning_analysis.m')
+```
+
+See [docs/pid_control.md](docs/pid_control.md) for detailed theory and tuning guide.
 
 ## Requirements
 

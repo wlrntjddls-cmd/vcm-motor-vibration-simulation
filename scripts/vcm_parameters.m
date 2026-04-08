@@ -80,4 +80,23 @@ G_mech = tf(num_mech, den_mech);
 fprintf('\nMechanical Transfer Function X(s)/F(s):\n');
 G_mech
 
+%% =========================================
+%  PID Controller Parameters
+%  =========================================
+Kp = 500;         % Proportional gain
+Ki = 1000;        % Integral gain
+Kd = 1.0;         % Derivative gain
+Tf = 1e-4;        % Derivative filter time constant [s]
+N_filter = 1/Tf;  % Derivative filter coefficient
+
+% PID tuning sets for comparison
+pid_sets = struct( ...
+    'Conservative', struct('Kp', 200,  'Ki', 400,  'Kd', 0.5), ...
+    'Moderate',     struct('Kp', 500,  'Ki', 1000, 'Kd', 1.0), ...
+    'Aggressive',   struct('Kp', 1500, 'Ki', 5000, 'Kd', 2.0));
+
+% Reference command
+x_ref = 0.001;    % Position reference [m] (1 mm)
+
+fprintf('\nPID Gains: Kp=%.0f, Ki=%.0f, Kd=%.1f\n', Kp, Ki, Kd);
 fprintf('Parameters loaded successfully.\n');
