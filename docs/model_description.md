@@ -42,5 +42,5 @@ Closed-loop position control with vibration disturbance rejection.
 - **Feedback loop**: Position measurement fed back to error sum
 
 ### Controller Tuning
-Default PID gains: Kp=500, Ki=1000, Kd=1.0
+Default PID gains: Kp=50000, Ki=500000, Kd=50
 These are tuned for the default VCM parameters and may need adjustment for different motor specifications.

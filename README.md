@@ -74,9 +74,9 @@ The project includes a complete PID control system for VCM position tracking:
 
 | Preset       | Kp   | Ki   | Kd  | Description                     |
 |--------------|------|------|-----|---------------------------------|
-| Conservative | 200  | 400  | 0.5 | Low overshoot, slower response  |
-| Moderate     | 500  | 1000 | 1.0 | Balanced (default)              |
-| Aggressive   | 1500 | 5000 | 2.0 | Fast tracking, more overshoot   |
+| Conservative | 20000  | 100000  | 20  | Low overshoot, slower response  |
+| Moderate     | 50000  | 500000  | 50  | Balanced (default)              |
+| Aggressive   | 150000 | 2000000 | 100 | Fast tracking, more overshoot   |
 
 ### Analysis Features
 - **Gain sensitivity sweep**: Kp, Ki, Kd independent sweeps with step response

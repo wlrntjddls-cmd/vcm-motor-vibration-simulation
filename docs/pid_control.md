@@ -40,9 +40,9 @@ Where:
 
 | Preset       | Kp   | Ki   | Kd  | Use Case                          |
 |--------------|------|------|-----|-----------------------------------|
-| Conservative | 200  | 400  | 0.5 | Low overshoot, slower settling    |
-| Moderate     | 500  | 1000 | 1.0 | Balanced performance (default)    |
-| Aggressive   | 1500 | 5000 | 2.0 | Fast tracking, higher overshoot   |
+| Conservative | 20000  | 100000  | 20  | Low overshoot, slower settling    |
+| Moderate     | 50000  | 500000  | 50  | Balanced performance (default)    |
+| Aggressive   | 150000 | 2000000 | 100 | Fast tracking, higher overshoot   |
 
 ## Tuning Methods
 

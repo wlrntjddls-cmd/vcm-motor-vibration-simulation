@@ -3,31 +3,22 @@
 %   1. Manual gain sweep (Kp, Ki, Kd sensitivity)
 %   2. Conservative / Moderate / Aggressive presets
 %   3. Ziegler-Nichols tuning method
-%   4. MATLAB pidtune auto-tuning
 %
-% Generates comparison plots for step response, Bode, and robustness.
+% Uses only base MATLAB (no Control System Toolbox required).
 
 clear; clc; close all;
 
 %% Load parameters
 run('vcm_parameters.m');
 
-%% =========================================
-%  Build VCM Plant Transfer Function
-%  =========================================
-A_plant = [-R/L,   -Ke/L,  0;
-            Kf/m,  -b/m,  -k/m;
-            0,      1,     0];
+%% Helper: simulate closed-loop PID step response
+% Returns time, position, and error vectors
+simulate_pid = @(Kp_v, Ki_v, Kd_v) sim_pid_step(A_plant, B_plant_v, C_plant, ...
+    Kp_v, Ki_v, Kd_v, N_filter, x_ref, Ts, Tsim, R, L, Ke, Kf, m, b, k);
 
-B_plant = [1/L; 0; 0];       % Voltage input
-C_plant = [0, 0, 1];         % Position output
-D_plant = 0;
-
-plant = ss(A_plant, B_plant, C_plant, D_plant);
-G_plant = tf(plant);
-
-fprintf('Open-loop plant transfer function (Position/Voltage):\n');
-G_plant
+%% Helper: compute loop gain frequency response
+compute_loop = @(Kp_v, Ki_v, Kd_v, omega) loop_freq_resp(A_plant, B_plant_v, C_plant, ...
+    Kp_v, Ki_v, Kd_v, N_filter, omega);
 
 %% =========================================
 %  1. Proportional Gain (Kp) Sweep
@@ -35,73 +26,68 @@ G_plant
 figure('Name', 'Kp Sweep', 'NumberTitle', 'off', ...
     'Position', [50, 50, 1000, 700]);
 
-Kp_values = [100, 300, 500, 1000, 2000];
+Kp_values = [1000, 3000, 5000, 10000, 20000];
 colors = lines(length(Kp_values));
-t_sim = 0:Ts:Tsim;
 
 subplot(2, 2, 1);
 hold on;
 for idx = 1:length(Kp_values)
-    C_p = pid(Kp_values(idx), Ki, Kd, Tf);
-    sys_cl = feedback(C_p * G_plant, 1);
-    [y, t_out] = step(sys_cl, t_sim);
-    plot(t_out * 1000, y * 1e6 / dcgain(sys_cl) * x_ref * 1e6 / (x_ref*1e6), ...
-        'Color', colors(idx,:), 'LineWidth', 1.5);
+    [t_out, pos_out] = simulate_pid(Kp_values(idx), Ki, Kd);
+    plot(t_out * 1000, pos_out * 1e6, 'Color', colors(idx,:), 'LineWidth', 1.5);
 end
-xlabel('Time [ms]'); ylabel('Normalized Position');
+plot([0 Tsim*1000], [x_ref x_ref]*1e6, 'k--');
+xlabel('Time [ms]'); ylabel('Position [\mum]');
 title('Kp Sweep (Ki=1000, Kd=1.0)');
-legend(arrayfun(@(x) sprintf('Kp=%d', x), Kp_values, 'UniformOutput', false), ...
-    'Location', 'best');
+legend([arrayfun(@(x) sprintf('Kp=%d', x), Kp_values, 'UniformOutput', false), {'Ref'}], ...
+    'Location', 'best', 'FontSize', 7);
 grid on;
 
 %% Ki Sweep
 subplot(2, 2, 2);
 hold on;
-Ki_values = [0, 200, 500, 1000, 3000];
+Ki_values = [0, 10000, 30000, 50000, 100000];
 for idx = 1:length(Ki_values)
-    C_i = pid(Kp, Ki_values(idx), Kd, Tf);
-    sys_cl = feedback(C_i * G_plant, 1);
-    [y, t_out] = step(sys_cl, t_sim);
-    plot(t_out * 1000, y, 'Color', colors(idx,:), 'LineWidth', 1.5);
+    [t_out, pos_out] = simulate_pid(Kp, Ki_values(idx), Kd);
+    plot(t_out * 1000, pos_out * 1e6, 'Color', colors(idx,:), 'LineWidth', 1.5);
 end
-xlabel('Time [ms]'); ylabel('Position [m]');
+plot([0 Tsim*1000], [x_ref x_ref]*1e6, 'k--');
+xlabel('Time [ms]'); ylabel('Position [\mum]');
 title('Ki Sweep (Kp=500, Kd=1.0)');
-legend(arrayfun(@(x) sprintf('Ki=%d', x), Ki_values, 'UniformOutput', false), ...
-    'Location', 'best');
+legend([arrayfun(@(x) sprintf('Ki=%d', x), Ki_values, 'UniformOutput', false), {'Ref'}], ...
+    'Location', 'best', 'FontSize', 7);
 grid on;
 
 %% Kd Sweep
 subplot(2, 2, 3);
 hold on;
-Kd_values = [0, 0.2, 0.5, 1.0, 3.0];
+Kd_values = [0, 5, 10, 20, 50];
 for idx = 1:length(Kd_values)
-    C_d = pid(Kp, Ki, Kd_values(idx), Tf);
-    sys_cl = feedback(C_d * G_plant, 1);
-    [y, t_out] = step(sys_cl, t_sim);
-    plot(t_out * 1000, y, 'Color', colors(idx,:), 'LineWidth', 1.5);
+    [t_out, pos_out] = simulate_pid(Kp, Ki, Kd_values(idx));
+    plot(t_out * 1000, pos_out * 1e6, 'Color', colors(idx,:), 'LineWidth', 1.5);
 end
-xlabel('Time [ms]'); ylabel('Position [m]');
+plot([0 Tsim*1000], [x_ref x_ref]*1e6, 'k--');
+xlabel('Time [ms]'); ylabel('Position [\mum]');
 title('Kd Sweep (Kp=500, Ki=1000)');
-legend(arrayfun(@(x) sprintf('Kd=%.1f', x), Kd_values, 'UniformOutput', false), ...
-    'Location', 'best');
+legend([arrayfun(@(x) sprintf('Kd=%.1f', x), Kd_values, 'UniformOutput', false), {'Ref'}], ...
+    'Location', 'best', 'FontSize', 7);
 grid on;
 
-%% Summary metrics table
+%% Summary text
 subplot(2, 2, 4);
 axis off;
-text(0.1, 0.9, 'PID Gain Sensitivity Summary', 'FontSize', 12, 'FontWeight', 'bold');
-text(0.1, 0.75, 'Kp \uparrow : Faster response, more overshoot', 'FontSize', 10);
-text(0.1, 0.60, 'Ki \uparrow : Eliminates steady-state error, may oscillate', 'FontSize', 10);
-text(0.1, 0.45, 'Kd \uparrow : Reduces overshoot, adds noise sensitivity', 'FontSize', 10);
-text(0.1, 0.25, sprintf('Plant natural freq: %.1f Hz', fn), 'FontSize', 10);
-text(0.1, 0.10, sprintf('Plant damping ratio: %.4f', zeta), 'FontSize', 10);
+text(0.1, 0.90, 'PID Gain Sensitivity Summary', 'FontSize', 12, 'FontWeight', 'bold');
+text(0.1, 0.72, 'Kp \uparrow : Faster response, more overshoot', 'FontSize', 10);
+text(0.1, 0.56, 'Ki \uparrow : Eliminates SS error, may oscillate', 'FontSize', 10);
+text(0.1, 0.40, 'Kd \uparrow : Reduces overshoot, noise sensitive', 'FontSize', 10);
+text(0.1, 0.20, sprintf('Plant natural freq: %.1f Hz', fn), 'FontSize', 10);
+text(0.1, 0.05, sprintf('Plant damping ratio: %.4f', zeta), 'FontSize', 10);
 
 sgtitle('PID Gain Sensitivity Analysis');
 saveas(gcf, fullfile('..', 'results', 'pid_gain_sweep.png'));
 fprintf('Gain sweep plot saved.\n');
 
 %% =========================================
-%  2. Preset Comparison (Conservative / Moderate / Aggressive)
+%  2. Preset Comparison
 %  =========================================
 figure('Name', 'PID Preset Comparison', 'NumberTitle', 'off', ...
     'Position', [50, 50, 1000, 800]);
@@ -117,36 +103,57 @@ metrics = struct();
 for idx = 1:n_presets
     name = preset_names{idx};
     gains = pid_sets.(name);
-    C_pid = pid(gains.Kp, gains.Ki, gains.Kd, Tf);
-    sys_cl = feedback(C_pid * G_plant, 1);
+    [t_out, pos_out] = simulate_pid(gains.Kp, gains.Ki, gains.Kd);
+    plot(t_out * 1000, pos_out * 1e6, 'Color', colors_preset(idx,:), 'LineWidth', 1.5);
 
-    [y, t_out] = step(sys_cl * x_ref, t_sim);
-    plot(t_out * 1000, y * 1e6, 'Color', colors_preset(idx,:), 'LineWidth', 1.5);
+    % Compute metrics
+    step_start = find(t_out >= 0.005, 1);
+    pos_step = pos_out(step_start:end);
+    t_step = t_out(step_start:end) - t_out(step_start);
 
-    info = stepinfo(sys_cl);
-    metrics.(name).RiseTime = info.RiseTime * 1000;
-    metrics.(name).SettlingTime = info.SettlingTime * 1000;
-    metrics.(name).Overshoot = info.Overshoot;
-    metrics.(name).SSError = abs(1 - dcgain(sys_cl)) * 100;
+    % Rise time
+    i10 = find(pos_step >= 0.1*x_ref, 1);
+    i90 = find(pos_step >= 0.9*x_ref, 1);
+    if ~isempty(i10) && ~isempty(i90)
+        metrics.(name).RiseTime = (t_step(i90) - t_step(i10)) * 1000;
+    else
+        metrics.(name).RiseTime = NaN;
+    end
+
+    % Overshoot
+    metrics.(name).Overshoot = (max(pos_step) - x_ref) / x_ref * 100;
+
+    % Settling time
+    settled = abs(pos_step - x_ref) <= 0.02 * x_ref;
+    last_unsettle = find(~settled, 1, 'last');
+    if isempty(last_unsettle)
+        metrics.(name).SettlingTime = 0;
+    elseif last_unsettle < length(t_step)
+        metrics.(name).SettlingTime = t_step(last_unsettle+1) * 1000;
+    else
+        metrics.(name).SettlingTime = NaN;
+    end
 end
 plot([0 Tsim*1000], [x_ref x_ref]*1e6, 'k--', 'LineWidth', 1);
-xlabel('Time [ms]'); ylabel('Position [um]');
+xlabel('Time [ms]'); ylabel('Position [\mum]');
 title('Step Response Comparison');
 legend([preset_names; {'Reference'}], 'Location', 'best');
 grid on;
 
-% Bode plot comparison
+% Open-loop Bode comparison
+freq_bode = logspace(-1, 5, 1000);
+omega_bode = 2 * pi * freq_bode;
+
 subplot(2, 2, 2);
 hold on;
 for idx = 1:n_presets
     name = preset_names{idx};
     gains = pid_sets.(name);
-    C_pid = pid(gains.Kp, gains.Ki, gains.Kd, Tf);
-    L_gain = C_pid * G_plant;
-    [mag, ~, w] = bode(L_gain);
-    semilogx(w/(2*pi), 20*log10(squeeze(mag)), ...
+    [L_mag, ~] = compute_loop(gains.Kp, gains.Ki, gains.Kd, omega_bode);
+    semilogx(freq_bode, 20*log10(L_mag), ...
         'Color', colors_preset(idx,:), 'LineWidth', 1.5);
 end
+yline(0, 'k--');
 xlabel('Frequency [Hz]'); ylabel('Magnitude [dB]');
 title('Open-Loop Gain');
 legend(preset_names, 'Location', 'best');
@@ -158,30 +165,38 @@ hold on;
 for idx = 1:n_presets
     name = preset_names{idx};
     gains = pid_sets.(name);
-    C_pid = pid(gains.Kp, gains.Ki, gains.Kd, Tf);
-    S = feedback(1, C_pid * G_plant);
-    [mag, ~, w] = bode(S);
-    semilogx(w/(2*pi), 20*log10(squeeze(mag)), ...
+    [L_mag_v, ~] = compute_loop(gains.Kp, gains.Ki, gains.Kd, omega_bode);
+    % Sensitivity: S = 1 / (1 + L)
+    % Need complex L for this
+    L_complex = zeros(size(omega_bode));
+    for jj = 1:length(omega_bode)
+        jw = 1j * omega_bode(jj);
+        G_jw = C_plant * ((jw * eye(3) - A_plant) \ B_plant_v);
+        C_jw = gains.Kp + gains.Ki/jw + gains.Kd * jw * N_filter / (jw + N_filter);
+        L_complex(jj) = C_jw * G_jw;
+    end
+    S_mag = abs(1 ./ (1 + L_complex));
+    semilogx(freq_bode, 20*log10(S_mag), ...
         'Color', colors_preset(idx,:), 'LineWidth', 1.5);
 end
+yline(0, 'k--');
 xlabel('Frequency [Hz]'); ylabel('|S| [dB]');
 title('Sensitivity Function (Disturbance Rejection)');
 legend(preset_names, 'Location', 'best');
 grid on;
-yline(0, 'k--');
 
 % Metrics table
 subplot(2, 2, 4);
 axis off;
-text(0.05, 0.95, 'Performance Metrics', 'FontSize', 12, 'FontWeight', 'bold');
-header = sprintf('%-14s %6s %8s %7s %6s', 'Preset', 'Tr[ms]', 'Ts[ms]', 'OS[%]', 'ess[%]');
-text(0.05, 0.82, header, 'FontSize', 9, 'FontName', 'FixedWidth');
+text(0.02, 0.95, 'Performance Metrics', 'FontSize', 12, 'FontWeight', 'bold');
+header = sprintf('%-14s %7s %8s %7s', 'Preset', 'Tr[ms]', 'Ts[ms]', 'OS[%]');
+text(0.02, 0.78, header, 'FontSize', 9, 'FontName', 'FixedWidth');
 for idx = 1:n_presets
     name = preset_names{idx};
-    m = metrics.(name);
-    row = sprintf('%-14s %6.3f %8.3f %7.2f %6.2f', ...
-        name, m.RiseTime, m.SettlingTime, m.Overshoot, m.SSError);
-    text(0.05, 0.82 - idx*0.15, row, 'FontSize', 9, 'FontName', 'FixedWidth', ...
+    m_val = metrics.(name);
+    row = sprintf('%-14s %7.3f %8.3f %7.2f', ...
+        name, m_val.RiseTime, m_val.SettlingTime, m_val.Overshoot);
+    text(0.02, 0.78 - idx*0.18, row, 'FontSize', 9, 'FontName', 'FixedWidth', ...
         'Color', colors_preset(idx,:));
 end
 
@@ -194,28 +209,27 @@ fprintf('Preset comparison plot saved.\n');
 %  =========================================
 fprintf('\n=== Ziegler-Nichols Tuning ===\n');
 
-% Find ultimate gain Ku and period Tu using root locus
-% Increase proportional gain until system is marginally stable
+% Find ultimate gain Ku: increase Kp (P-only) until closed-loop is unstable
 Ku_found = false;
 Kp_test = 1;
 while ~Ku_found && Kp_test < 1e6
-    C_test = pid(Kp_test, 0, 0);
-    sys_test = feedback(C_test * G_plant, 1);
-    p = pole(sys_test);
-    % Check if any pole pair crosses imaginary axis
+    % Closed-loop A matrix with P-only control: u = Kp*(x_ref - pos)
+    % Augmented: A_cl = A_plant + B_plant_v * [-Kp * C_plant]
+    % But we need the full CL: u = Kp*e => state eq changes
+    A_cl = A_plant - B_plant_v * Kp_test * C_plant;
+    p = eig(A_cl);
     if any(real(p) > 0)
         Ku = Kp_test;
-        % Find the imaginary part for Tu
-        imag_parts = abs(imag(p(real(p) > -0.1 & abs(imag(p)) > 0)));
+        imag_parts = abs(imag(p(real(p) > -1 & abs(imag(p)) > 0)));
         if ~isempty(imag_parts)
             wu = max(imag_parts);
             Tu = 2 * pi / wu;
         else
-            Tu = 0.01;  % fallback
+            Tu = 0.01;
         end
         Ku_found = true;
     end
-    Kp_test = Kp_test * 1.1;
+    Kp_test = Kp_test * 1.05;
 end
 
 if Ku_found
@@ -229,77 +243,56 @@ if Ku_found
 
     fprintf('Z-N PID: Kp=%.2f, Ki=%.2f, Kd=%.4f\n', Kp_zn, Ki_zn, Kd_zn);
 else
-    fprintf('Could not find ultimate gain. Using default PID gains.\n');
+    fprintf('Could not find ultimate gain.\n');
     Kp_zn = Kp; Ki_zn = Ki; Kd_zn = Kd;
 end
 
 %% =========================================
-%  4. MATLAB Auto-Tuning (pidtune)
-%  =========================================
-fprintf('\n=== MATLAB pidtune Auto-Tuning ===\n');
-
-% Tune for different bandwidth targets
-bw_targets = [500, 1000, 2000];  % rad/s
-auto_pids = cell(1, length(bw_targets));
-
-for idx = 1:length(bw_targets)
-    opts = pidtuneOptions('CrossoverFrequency', bw_targets(idx));
-    [C_auto, info_auto] = pidtune(G_plant, 'pidf', opts);
-    auto_pids{idx} = C_auto;
-    fprintf('BW=%.0f rad/s: Kp=%.2f, Ki=%.2f, Kd=%.4f (PM=%.1f deg)\n', ...
-        bw_targets(idx), C_auto.Kp, C_auto.Ki, C_auto.Kd, info_auto.PhaseMargin);
-end
-
-%% =========================================
-%  5. Grand Comparison: Manual vs Z-N vs Auto
+%  4. Grand Comparison: Manual vs Z-N
 %  =========================================
 figure('Name', 'Tuning Method Comparison', 'NumberTitle', 'off', ...
     'Position', [50, 50, 1000, 600]);
 
-% Controllers to compare
-controllers = {};
-ctrl_names = {};
-
-% Manual (Moderate)
-controllers{end+1} = pid(Kp, Ki, Kd, Tf);
-ctrl_names{end+1} = 'Manual (Moderate)';
-
-% Ziegler-Nichols
-controllers{end+1} = pid(Kp_zn, Ki_zn, Kd_zn, Tf);
-ctrl_names{end+1} = 'Ziegler-Nichols';
-
-% Auto-tuned (middle bandwidth)
-controllers{end+1} = auto_pids{2};
-ctrl_names{end+1} = sprintf('pidtune (wc=%d)', bw_targets(2));
-
-n_ctrl = length(controllers);
+ctrl_gains = {[Kp, Ki, Kd], [Kp_zn, Ki_zn, Kd_zn]};
+ctrl_names = {'Manual (Moderate)', 'Ziegler-Nichols'};
+n_ctrl = length(ctrl_gains);
 colors_comp = lines(n_ctrl);
 
 % Step response
 subplot(1, 2, 1);
 hold on;
 for idx = 1:n_ctrl
-    sys_cl = feedback(controllers{idx} * G_plant, 1);
-    [y, t_out] = step(sys_cl * x_ref, t_sim);
-    plot(t_out * 1000, y * 1e6, 'Color', colors_comp(idx,:), 'LineWidth', 1.5);
+    g = ctrl_gains{idx};
+    [t_out, pos_out] = simulate_pid(g(1), g(2), g(3));
+    plot(t_out * 1000, pos_out * 1e6, 'Color', colors_comp(idx,:), 'LineWidth', 1.5);
 
-    info = stepinfo(sys_cl);
-    fprintf('%s: Tr=%.3f ms, Ts=%.3f ms, OS=%.1f%%\n', ...
-        ctrl_names{idx}, info.RiseTime*1000, info.SettlingTime*1000, info.Overshoot);
+    % Print metrics
+    step_start = find(t_out >= 0.005, 1);
+    pos_step = pos_out(step_start:end);
+    t_step_v = t_out(step_start:end) - t_out(step_start);
+    i10 = find(pos_step >= 0.1*x_ref, 1);
+    i90 = find(pos_step >= 0.9*x_ref, 1);
+    if ~isempty(i10) && ~isempty(i90)
+        tr = (t_step_v(i90) - t_step_v(i10)) * 1000;
+    else
+        tr = NaN;
+    end
+    os = (max(pos_step) - x_ref) / x_ref * 100;
+    fprintf('%s: Tr=%.3f ms, OS=%.1f%%\n', ctrl_names{idx}, tr, os);
 end
 plot([0 Tsim*1000], [x_ref x_ref]*1e6, 'k--', 'LineWidth', 1);
-xlabel('Time [ms]'); ylabel('Position [um]');
+xlabel('Time [ms]'); ylabel('Position [\mum]');
 title('Step Response');
 legend([ctrl_names, {'Reference'}], 'Location', 'best');
 grid on;
 
-% Stability margins
+% Loop gain Bode
 subplot(1, 2, 2);
 hold on;
 for idx = 1:n_ctrl
-    L = controllers{idx} * G_plant;
-    [mag, ~, w] = bode(L);
-    semilogx(w/(2*pi), 20*log10(squeeze(mag)), ...
+    g = ctrl_gains{idx};
+    [L_mag, ~] = compute_loop(g(1), g(2), g(3), omega_bode);
+    semilogx(freq_bode, 20*log10(L_mag), ...
         'Color', colors_comp(idx,:), 'LineWidth', 1.5);
 end
 yline(0, 'k--');
@@ -310,34 +303,34 @@ grid on;
 
 sgtitle('PID Tuning Method Comparison');
 saveas(gcf, fullfile('..', 'results', 'pid_tuning_comparison.png'));
-fprintf('\nTuning comparison plot saved.\n');
+fprintf('Tuning comparison plot saved.\n');
 
 %% =========================================
-%  6. Disturbance Rejection with PID
+%  5. Disturbance Rejection with PID
 %  =========================================
 figure('Name', 'PID Disturbance Rejection', 'NumberTitle', 'off', ...
     'Position', [50, 50, 1000, 500]);
 
-% Build plant with disturbance input
-B_dist = [0; 1/m; 0];
-plant_dist = ss(A_plant, B_dist, C_plant, 0);
+t_dist = 0:Ts:Tsim;
+F_dist_sig = F_dist_amp * sin(2*pi*F_dist_freq * t_dist);
 
-% Disturbance signal
-F_dist_signal = F_dist_amp * sin(2*pi*F_dist_freq * t_sim);
+% Open-loop disturbance response (no controller)
+odefun_ol = @(t_v, x) [0, 1; -k/m, -b/m] * x + [0; 1/m] * F_dist_amp * sin(2*pi*F_dist_freq*t_v);
+[~, y_ol] = ode45(odefun_ol, [0 Tsim], [0; 0]);
+t_ol = linspace(0, Tsim, size(y_ol, 1));
 
 subplot(1, 2, 1);
 hold on;
-% Open loop disturbance response
-[y_ol, ~] = lsim(plant_dist, F_dist_signal, t_sim);
-plot(t_sim * 1000, y_ol * 1e6, 'k-', 'LineWidth', 1);
+plot(t_ol * 1000, y_ol(:,1) * 1e6, 'k-', 'LineWidth', 1);
 
+% Closed-loop disturbance response (reference=0, disturbance on)
 for idx = 1:n_ctrl
-    S = feedback(1, controllers{idx} * G_plant);
-    sys_dist_cl = S * plant_dist;
-    [y_cl, ~] = lsim(sys_dist_cl, F_dist_signal, t_sim);
-    plot(t_sim * 1000, y_cl * 1e6, 'Color', colors_comp(idx,:), 'LineWidth', 1.5);
+    g = ctrl_gains{idx};
+    [t_out, pos_out] = sim_pid_disturbance(A_plant, B_plant_v, B_plant_d, C_plant, ...
+        g(1), g(2), g(3), N_filter, Ts, Tsim, F_dist_amp, F_dist_freq, R, L, Ke, Kf, m, b, k);
+    plot(t_out * 1000, pos_out * 1e6, 'Color', colors_comp(idx,:), 'LineWidth', 1.5);
 end
-xlabel('Time [ms]'); ylabel('Position Error [um]');
+xlabel('Time [ms]'); ylabel('Position [\mum]');
 title(sprintf('Disturbance Response (F=%.3fN @ %dHz)', F_dist_amp, F_dist_freq));
 legend(['Open Loop', ctrl_names], 'Location', 'best');
 grid on;
@@ -346,9 +339,16 @@ grid on;
 subplot(1, 2, 2);
 hold on;
 for idx = 1:n_ctrl
-    S = feedback(1, controllers{idx} * G_plant);
-    [mag, ~, w] = bode(S);
-    semilogx(w/(2*pi), 20*log10(squeeze(mag)), ...
+    g = ctrl_gains{idx};
+    L_complex = zeros(size(omega_bode));
+    for jj = 1:length(omega_bode)
+        jw = 1j * omega_bode(jj);
+        G_jw = C_plant * ((jw * eye(3) - A_plant) \ B_plant_v);
+        C_jw = g(1) + g(2)/jw + g(3) * jw * N_filter / (jw + N_filter);
+        L_complex(jj) = C_jw * G_jw;
+    end
+    S_mag = abs(1 ./ (1 + L_complex));
+    semilogx(freq_bode, 20*log10(S_mag), ...
         'Color', colors_comp(idx,:), 'LineWidth', 1.5);
 end
 yline(0, 'k--');
@@ -362,27 +362,103 @@ saveas(gcf, fullfile('..', 'results', 'pid_disturbance_rejection.png'));
 fprintf('Disturbance rejection plot saved.\n');
 
 %% =========================================
-%  7. Robustness Analysis (Gain/Phase Margins)
+%  6. Robustness Analysis
 %  =========================================
 fprintf('\n=== Robustness Analysis ===\n');
-fprintf('%-25s %10s %10s %10s %10s\n', 'Controller', 'GM [dB]', 'PM [deg]', 'Wgm [Hz]', 'Wpm [Hz]');
-fprintf('%s\n', repmat('-', 1, 65));
+fprintf('%-25s %10s %10s\n', 'Controller', 'GM [dB]', 'PM [deg]');
+fprintf('%s\n', repmat('-', 1, 47));
 for idx = 1:n_ctrl
-    L = controllers{idx} * G_plant;
-    [Gm, Pm, Wgm, Wpm] = margin(L);
-    fprintf('%-25s %10.2f %10.2f %10.1f %10.1f\n', ...
-        ctrl_names{idx}, 20*log10(Gm), Pm, Wgm/(2*pi), Wpm/(2*pi));
+    g = ctrl_gains{idx};
+    [L_mag, L_ph] = compute_loop(g(1), g(2), g(3), omega_bode);
+    L_ph_uw = unwrap(L_ph * pi/180) * 180/pi;
+
+    % Gain margin
+    idx_180 = find(L_ph_uw(1:end-1) > -180 & L_ph_uw(2:end) <= -180, 1);
+    if ~isempty(idx_180)
+        gm = -20*log10(L_mag(idx_180));
+    else
+        gm = Inf;
+    end
+
+    % Phase margin
+    idx_0db = find(L_mag(1:end-1) >= 1 & L_mag(2:end) < 1, 1);
+    if ~isempty(idx_0db)
+        pm = 180 + L_ph_uw(idx_0db);
+    else
+        pm = Inf;
+    end
+
+    fprintf('%-25s %10.2f %10.2f\n', ctrl_names{idx}, gm, pm);
 end
-fprintf('\n');
+
+fprintf('\n=== Recommended PID Gains ===\n');
+fprintf('For general use:     Kp=5000,  Ki=50000,  Kd=20  (Moderate)\n');
+fprintf('For low overshoot:   Kp=2000,  Ki=10000,  Kd=10  (Conservative)\n');
+fprintf('For fast tracking:   Kp=15000, Ki=200000, Kd=50  (Aggressive)\n');
+if Ku_found
+    fprintf('Ziegler-Nichols:     Kp=%.1f, Ki=%.1f, Kd=%.3f\n', Kp_zn, Ki_zn, Kd_zn);
+end
+fprintf('=============================\n');
+fprintf('\nPID tuning analysis complete. All results saved to results/ folder.\n');
 
 %% =========================================
-%  Print recommended gains
+%  LOCAL FUNCTIONS
 %  =========================================
-fprintf('=== Recommended PID Gains ===\n');
-fprintf('For general use:     Kp=500,  Ki=1000, Kd=1.0 (Moderate)\n');
-fprintf('For low overshoot:   Kp=200,  Ki=400,  Kd=0.5 (Conservative)\n');
-fprintf('For fast tracking:   Kp=1500, Ki=5000, Kd=2.0 (Aggressive)\n');
-fprintf('Ziegler-Nichols:     Kp=%.1f, Ki=%.1f, Kd=%.3f\n', Kp_zn, Ki_zn, Kd_zn);
-fprintf('=============================\n');
 
-fprintf('\nPID tuning analysis complete. All results saved to results/ folder.\n');
+function [t_out, pos_out] = sim_pid_step(A, Bv, C, Kp_v, Ki_v, Kd_v, N, x_ref, Ts, Tsim, R, L, Ke, Kf, m, b, k)
+    t_out = 0:Ts:Tsim;
+    n = length(t_out);
+    states = zeros(5, n);  % [i; v; pos; int_err; deriv_filt]
+    ref = x_ref * (t_out >= 0.005);
+
+    for ii = 1:n-1
+        pos = states(3, ii);
+        e = ref(ii) - pos;
+        u = Kp_v * e + Ki_v * states(4, ii) + Kd_v * N * (e - states(5, ii));
+        u = max(min(u, 24), -24);
+
+        cur = states(1, ii); vel = states(2, ii);
+        states(1, ii+1) = cur + Ts * ((u - R*cur - Ke*vel) / L);
+        states(2, ii+1) = vel + Ts * ((Kf*cur - b*vel - k*pos) / m);
+        states(3, ii+1) = pos + Ts * vel;
+        states(4, ii+1) = states(4, ii) + Ts * e;
+        states(5, ii+1) = states(5, ii) + Ts * N * (e - states(5, ii));
+    end
+    pos_out = states(3, :);
+end
+
+function [t_out, pos_out] = sim_pid_disturbance(A, Bv, Bd, C, Kp_v, Ki_v, Kd_v, N, Ts, Tsim, Famp, Ffreq, R, L, Ke, Kf, m, b, k)
+    t_out = 0:Ts:Tsim;
+    n = length(t_out);
+    states = zeros(5, n);
+
+    for ii = 1:n-1
+        pos = states(3, ii);
+        e = 0 - pos;  % Reference = 0
+        u = Kp_v * e + Ki_v * states(4, ii) + Kd_v * N * (e - states(5, ii));
+        u = max(min(u, 24), -24);
+        F_d = Famp * sin(2*pi*Ffreq * t_out(ii));
+
+        cur = states(1, ii); vel = states(2, ii);
+        states(1, ii+1) = cur + Ts * ((u - R*cur - Ke*vel) / L);
+        states(2, ii+1) = vel + Ts * ((Kf*cur - b*vel - k*pos + F_d) / m);
+        states(3, ii+1) = pos + Ts * vel;
+        states(4, ii+1) = states(4, ii) + Ts * e;
+        states(5, ii+1) = states(5, ii) + Ts * N * (e - states(5, ii));
+    end
+    pos_out = states(3, :);
+end
+
+function [L_mag, L_phase] = loop_freq_resp(A, B, C, Kp_v, Ki_v, Kd_v, N, omega)
+    L_mag = zeros(size(omega));
+    L_phase = zeros(size(omega));
+    I3 = eye(size(A));
+    for ii = 1:length(omega)
+        jw = 1j * omega(ii);
+        G_jw = C * ((jw * I3 - A) \ B);
+        C_jw = Kp_v + Ki_v/jw + Kd_v * jw * N / (jw + N);
+        L_jw = C_jw * G_jw;
+        L_mag(ii) = abs(L_jw);
+        L_phase(ii) = angle(L_jw) * 180 / pi;
+    end
+end

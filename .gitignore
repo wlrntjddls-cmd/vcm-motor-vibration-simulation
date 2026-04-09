@@ -9,8 +9,7 @@ slprj/
 *.slxc
 *.slxp
 
-# Results (generated)
-results/*.png
+# Results (keep PNGs for documentation, ignore temp files)
 results/*.fig
 results/*.mat
 !results/.gitkeep

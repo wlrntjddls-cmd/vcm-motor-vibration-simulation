@@ -10,8 +10,8 @@
 %  =========================================
 R  = 5.0;        % Coil resistance [Ohm]
 L  = 0.5e-3;     % Coil inductance [H] (0.5 mH)
-Ke = 0.01;       % Back-EMF constant [V/(m/s)]
-Kf = 0.01;       % Force constant [N/A] (= Ke for ideal motor)
+Ke = 0.1;        % Back-EMF constant [V/(m/s)]
+Kf = 0.1;        % Force constant [N/A] (= Ke for ideal motor)
 
 %% =========================================
 %  Mechanical Parameters
@@ -37,7 +37,7 @@ fprintf('============================\n');
 %  Simulation Parameters
 %  =========================================
 Ts    = 1e-5;     % Simulation time step [s]
-Tsim  = 0.1;      % Total simulation time [s]
+Tsim  = 0.5;      % Total simulation time [s]
 V_in  = 5.0;      % Input voltage step amplitude [V]
 
 %% =========================================
@@ -71,32 +71,44 @@ fprintf('2-DOF Natural frequencies: %.2f Hz, %.2f Hz\n', ...
 %% =========================================
 %  Transfer Function Representation
 %  =========================================
-% Electrical: I(s)/V(s) = 1/(Ls + R + Ke*Kf/(ms^2+bs+k))
-% Simplified mechanical TF: X(s)/F(s) = 1/(ms^2 + bs + k)
+% Mechanical TF: X(s)/F(s) = 1/(ms^2 + bs + k)
 num_mech = 1;
 den_mech = [m, b, k];
-G_mech = tf(num_mech, den_mech);
 
 fprintf('\nMechanical Transfer Function X(s)/F(s):\n');
-G_mech
+fprintf('  G(s) = 1 / (%.4f s^2 + %.4f s + %.4f)\n', m, b, k);
 
 %% =========================================
 %  PID Controller Parameters
 %  =========================================
-Kp = 500;         % Proportional gain
-Ki = 1000;        % Integral gain
-Kd = 1.0;         % Derivative gain
+% Plant DC gain = Kf/(R*k) = 4e-4 m/V (2.5V for 1mm positioning)
+Kp = 5000;        % Proportional gain
+Ki = 50000;       % Integral gain
+Kd = 20;          % Derivative gain
 Tf = 1e-4;        % Derivative filter time constant [s]
 N_filter = 1/Tf;  % Derivative filter coefficient
 
 % PID tuning sets for comparison
 pid_sets = struct( ...
-    'Conservative', struct('Kp', 200,  'Ki', 400,  'Kd', 0.5), ...
-    'Moderate',     struct('Kp', 500,  'Ki', 1000, 'Kd', 1.0), ...
-    'Aggressive',   struct('Kp', 1500, 'Ki', 5000, 'Kd', 2.0));
+    'Conservative', struct('Kp', 2000,  'Ki', 10000,  'Kd', 10), ...
+    'Moderate',     struct('Kp', 5000,  'Ki', 50000,  'Kd', 20), ...
+    'Aggressive',   struct('Kp', 15000, 'Ki', 200000, 'Kd', 50));
 
 % Reference command
 x_ref = 0.001;    % Position reference [m] (1 mm)
 
 fprintf('\nPID Gains: Kp=%.0f, Ki=%.0f, Kd=%.1f\n', Kp, Ki, Kd);
+
+%% =========================================
+%  State-Space Matrices (for manual simulation)
+%  =========================================
+% Plant: state = [current; velocity; position]
+A_plant = [-R/L,   -Ke/L,  0;
+            Kf/m,  -b/m,  -k/m;
+            0,      1,     0];
+
+B_plant_v = [1/L; 0; 0];       % Voltage input
+B_plant_d = [0; 1/m; 0];       % Disturbance force input
+C_plant   = [0, 0, 1];         % Position output
+
 fprintf('Parameters loaded successfully.\n');

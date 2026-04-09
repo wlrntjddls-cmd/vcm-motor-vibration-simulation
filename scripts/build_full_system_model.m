@@ -36,9 +36,9 @@ add_block('simulink/Math Operations/Sum', [modelName '/Error_Sum'], ...
     'Inputs', '+-');
 
 % PID gains (tuned for VCM system)
-Kp = 500;    % Proportional gain
-Ki = 1000;   % Integral gain
-Kd = 1.0;    % Derivative gain
+Kp = 5000;     % Proportional gain
+Ki = 50000;    % Integral gain
+Kd = 20;       % Derivative gain
 
 add_block('simulink/Continuous/PID Controller', [modelName '/PID'], ...
     'Position', [200, 190, 270, 230], ...
